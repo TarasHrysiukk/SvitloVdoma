@@ -2,44 +2,39 @@
 
 Проєкт на **ESP8266**, який у реальному часі повідомляє в Telegram про появу/зникнення світла та відрізняє блекаут від збою інтернету.
 
-## ⚙️ Як це працює
-Плата працює у звичайній розетці (без ДБЖ):
-- ⚡ **Світло з'явилося:** при старті ESP8266 напряму пише в Telegram усім зі списку (повторює, доки кожен не отримає).
-- 🔌 **Світло зникло:** плата кожні 15 сек пінгує **Healthchecks.io**. Коли пінги припиняються — сервіс шле алерт у Telegram.
-- 🌐 **Збій інтернету:** після 9 невдалих пінгів поспіль (~2 хв 15 сек) і відновлення зв'язку плата окремо сповіщає, що світло було, а зникав лише інтернет.
+# Моніторинг світла вдома (ESP8266 + Healthchecks.io + Google Apps Script)
+Проста та надійна система сповіщень у Telegram про зникнення та появу електроенергії з автоматичним підрахунком часу відключень та підтримкою кількох одержувачів.
 
-## 🛠️ Що потрібно
-- Плата **ESP8266** (NodeMCU / Wemos D1 Mini) + зарядка 5V з USB-кабелем.
-- Telegram-бот (через [@BotFather](https://t.me/BotFather)) і Chat ID отримувачів (через [@userinfobot](https://t.me/userinfobot)). *Кожен має натиснути `/start` у боті.*
-- Акаунт на [Healthchecks.io](https://healthchecks.io/).
+## Як це працює
+1. **ESP8266** при появі світла (підключенні до Wi-Fi) відправляє сигнал `power_on` на **Google Apps Script**, а потім кожні 15 секунд пінгує **Healthchecks.io**.
+2. **Healthchecks.io** при зникненні пінгу від плати викликає Webhook на той самий Google Apps Script із параметром `power_off`.
+3. **Google Apps Script** зберігає стан і мітки часу в `PropertiesService`, рахує тривалість відсутності або наявності світла та розсилає повідомлення всім вказаним Telegram ID.
+4. Система відрізняє **довге відключення** від **короткого моргання/перезавантаження**, а також фіксує випадки, коли **зникав лише інтернет**, а світло залишалося.
 
-## 🚀 Швидкий старт
-1. Відкрий `.ino` в **Arduino IDE** (має бути встановлена підтримка плат **ESP8266**).
-2. Заповни свої дані у верхній частині коду та проший плату:
+## Швидка інструкція з налаштування
 
-```cpp
-const char* ssid = "WIFI NAME";
-const char* password = "WIFI PASS";
-const char* botToken = "Telegram bot token";
-const char* healthchecksUrl = "[https://hc-ping.com/YOU_LINK](https://hc-ping.com/YOU_LINK)";
+### Крок 1. Telegram-бот
+1. Створіть бота через `@BotFather` і збережіть **Bot Token**.
+2. Дізнайтеся свій **Chat ID** (наприклад, через `@userinfobot`). Кожен одержувач має спершу натиснути `Start` у діалозі з вашим ботом.
 
-Recipient recipients[] = {
-  {"ID", false}, // Отримувач 1
-  {"ID2", false}  // Отримувач 2
-};
-const uint8_t recipientsCount = 2;
-```
+### Крок 2. Google Apps Script
+1. Перейдіть на [script.google.com](https://script.google.com) і створіть новий проєкт.
+2. Скопіюйте туди код із файлу `Code.gs`.
+3. Вкажіть свої `BOT_TOKEN` та `CHAT_IDS`.
+4. Натисніть **Ввести в дію (Deploy)** → **Нове розгортання (New deployment)**.
+5. Виберіть тип **Веб-додаток (Web app)**:
+   - *Виконувати як:* Я (ваш акаунт).
+   - *Хто має доступ:* **Усі (Anyone)**.
+6. Надайте дозволи та скопіюйте отримане посилання, яке закінчується на `/exec`.
 
-## 🔔 Налаштування Healthchecks.io (Webhook)
-1. Створи check на [healthchecks.io](https://healthchecks.io/) та скопіюй його ping URL у код.
-2. Зайди в **Integrations** → **Webhook** → **Add Integration**:
-   - **Method:** `POST`
-   - **URL:** `https://api.telegram.org/bot<YOUR_BOT_TOKEN>/sendMessage`
-   - **Headers:** `Content-Type: application/json`
-   - **Body:**
+> **Важливо:** при будь-якому майбутньому редагуванні коду в Google Apps Script оновлюйте його через **Ввести в дію → Керувати розгортаннями → олівець → Нова версія → Ввести в дію**. Тоді посилання `/exec` залишиться незмінним.
 
-```json
-{
+### Крок 3. Healthchecks.io
+1. Створіть новий чек на [healthchecks.io](https://healthchecks.io) і скопіюйте його **Ping URL**.
+2. Перейдіть у розділ **Integrations** → додайте **Webhook**.
+3. У поле **URL for Down** вставте посилання на ваш Google Apps Script із параметром:
+   ```text
+   [https://script.google.com/macros/s/YOUR_SCRIPT_ID/exec?event=power_off](https://script.google.com/macros/s/YOUR_SCRIPT_ID/exec?event=power_off)
   "chat_id": "<YOUR_TELEGRAM_ID>",
   "text": "🔴🔌 Повелитель світла вирішив, що з вас досить, і смикнув рубильник назад! Ласкаво просимо в темне царство"
 }
