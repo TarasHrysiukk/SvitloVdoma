@@ -1,0 +1,98 @@
+// Налаштування Telegram-бота та одержувачів
+const BOT_TOKEN = "YOUR_TELEGRAM_BOT_TOKEN";
+const CHAT_IDS = ["YOUR_CHAT_ID_1", "YOUR_CHAT_ID_2"]; // Додайте один або кілька Telegram ID
+
+function doGet(e) {
+  return handleEvent(e);
+}
+
+function doPost(e) {
+  return handleEvent(e);
+}
+
+function handleEvent(e) {
+  const props = PropertiesService.getScriptProperties();
+  const eventType = (e && e.parameter && e.parameter.event) ? e.parameter.event : "unknown";
+  const now = new Date();
+  const nowMs = now.getTime();
+  
+  let message = "";
+
+  if (eventType === "power_on") {
+    const offTimeStr = props.getProperty("lastPowerOffTime");
+    const lastState = props.getProperty("state");
+
+    if (lastState === "off" && offTimeStr) {
+      const diffMs = nowMs - Number(offTimeStr);
+      const durationText = formatDuration(diffMs);
+      message = "🟢⚡️ Повелитель світла змилувався й смикнув рубильник! Всім терміново ставити павербанки на зарядку!\n\n⏱️ Світла не було: *" + durationText + "*";
+    } else {
+      message = "🟢🟡🔄 Світло на мить моргнуло (або плата перезавантажилась). Все працює, панікувати не треба!";
+    }
+    
+    props.setProperty("state", "on");
+    props.setProperty("lastPowerOnTime", String(nowMs));
+    
+  } else if (eventType === "power_off") {
+    const onTimeStr = props.getProperty("lastPowerOnTime");
+    const lastState = props.getProperty("state");
+
+    if (lastState !== "off") {
+      message = "🔴🔌 Повелитель світла вирішив, що з вас досить, і смикнув рубильник назад! Ласкаво просимо в темне царство.";
+      if (onTimeStr) {
+        const diffMs = nowMs - Number(onTimeStr);
+        message += "\n\n⏱️ Світло було: *" + formatDuration(diffMs) + "*";
+      }
+      props.setProperty("state", "off");
+      props.setProperty("lastPowerOffTime", String(nowMs));
+    } else {
+      // Якщо Healthchecks продублює сигнал, не спамимо
+      return ContentService.createTextOutput("Already off");
+    }
+
+  } else if (eventType === "internet_back") {
+    message = "🟢⚠️ Хвилинка конспірології скасовується: Повелитель світла спить спокійно. Зникав лише інтернет, а розетки працювали весь час!";
+    props.setProperty("state", "on");
+  } else {
+    return ContentService.createTextOutput("Unknown event");
+  }
+
+  if (message) {
+    sendToAll(message);
+  }
+
+  return ContentService.createTextOutput("OK");
+}
+
+function sendToAll(text) {
+  const url = "https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage";
+  
+  CHAT_IDS.forEach(chatId => {
+    const payload = {
+      chat_id: chatId,
+      text: text,
+      parse_mode: "Markdown"
+    };
+    
+    const options = {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    };
+    
+    UrlFetchApp.fetch(url, options);
+  });
+}
+
+function formatDuration(ms) {
+  if (ms < 0) return "0 хв";
+  const totalSeconds = Math.floor(ms / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  
+  let result = "";
+  if (hours > 0) result += hours + " год ";
+  result += minutes + " хв";
+  return result.trim();
+}
