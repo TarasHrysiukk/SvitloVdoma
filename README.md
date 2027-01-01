@@ -19,7 +19,7 @@
 
 ### Крок 2. Google Apps Script
 1. Перейдіть на [script.google.com](https://script.google.com) і створіть новий проєкт.
-2. Скопіюйте туди код із файлу `Code.gs`.
+2. Скопіюйте туди код із файлу `Google Apps Script.txt`.
 3. Вкажіть свої `BOT_TOKEN` та `CHAT_IDS`.
 4. Натисніть **Ввести в дію (Deploy)** → **Нове розгортання (New deployment)**.
 5. Виберіть тип **Веб-додаток (Web app)**:
